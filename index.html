@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>우리 가족 일정표</title>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+    <style>
+        body { font-family: sans-serif; background: #f0f8ff; margin: 0; padding: 10px; }
+        .wrap { max-width: 500px; margin: auto; background: white; border-radius: 20px; padding: 15px; box-shadow: 0 5px 15px rgba(0,0,0,0.1); }
+        .input-box { background: #f8fbff; padding: 10px; border-radius: 15px; margin-bottom: 15px; display: flex; flex-direction: column; gap: 8px; }
+        input, select, button { padding: 12px; border: 1px solid #ddd; border-radius: 10px; font-size: 14px; }
+        button { background: #a2d2ff; color: white; border: none; font-weight: bold; }
+        .calendar { display: grid; grid-template-columns: repeat(7, 1fr); border-top: 1px solid #eee; border-left: 1px solid #eee; }
+        .head { background: #e1f5fe; text-align: center; font-weight: bold; padding: 8px 0; font-size: 12px; border-right: 1px solid #eee; border-bottom: 1px solid #eee; }
+        .day { min-height: 80px; border-right: 1px solid #eee; border-bottom: 1px solid #eee; padding: 4px; }
+        .ev { font-size: 10px; padding: 3px; border-radius: 5px; color: white; margin-top: 3px; font-weight: bold; }
+        .sun { color: #ffab91; } .sat { color: #81d4fa; }
+    </style>
+</head>
+<body>
+<div class="wrap">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
+        <button onclick="move(-1)">◀</button>
+        <h2 id="title" style="margin:0; font-size:1.1rem; color:#5b99c2;"></h2>
+        <button onclick="move(1)">▶</button>
+    </div>
+    <div class="input-box">
+        <div style="display:flex; gap:5px;">
+            <select id="u" style="flex:1;"><option>세영</option><option>엄마</option><option>아빠</option></select>
+            <input type="date" id="d" style="flex:2;">
+        </div>
+        <div style="display:flex; gap:5px;">
+            <input type="text" id="m" placeholder="할 일 입력" style="flex:3;">
+            <button onclick="add()" style="flex:1;">등록</button>
+        </div>
+    </div>
+    <div class="grid" id="grid" style="display:grid; grid-template-columns:repeat(7,1fr);"></div>
+</div>
+<script>
+    const conf = { databaseURL: "https://family-calendar-default-rtdb.firebaseio.com/" };
+    if (!firebase.apps.length) firebase.initializeApp(conf);
+    const db = firebase.database();
+    let cur = new Date(), y = cur.getFullYear(), m = cur.getMonth();
+    const colors = { '세영': '#4cc9f0', '엄마': '#ff8fa3', '아빠': '#4895ef' };
+    db.ref('events').on('value', (s) => { window.data = s.val() || {}; draw(); });
+    function draw() {
+        document.getElementById('title').innerText = `${y}년 ${m + 1}월`;
+        const g = document.getElementById('grid'); g.innerHTML = '';
+        ['일','월','화','수','목','금','토'].forEach((d,i)=>g.innerHTML+=`<div class="head ${i==0?'sun':i==6?'sat':''}">${d}</div>`);
+        const first = new Date(y, m, 1).getDay(), last = new Date(y, m + 1, 0).getDate();
+        for (let i = 0; i < first; i++) g.innerHTML += `<div class="day"></div>`;
+        for (let i = 1; i <= last; i++) {
+            let ds = `${y}-${String(m+1).padStart(2,'0')}-${String(i).padStart(2,'0')}`;
+            let h = `<div class="day"><b style="font-size:11px;">${i}</b><div id="ev-${ds}"></div></div>`;
+            g.innerHTML += h;
+        }
+        Object.entries(window.data).forEach(([date, evs]) => {
+            const target = document.getElementById(`ev-${date}`);
+            if(target) Object.entries(evs).forEach(([id, e]) => {
+                const div = document.createElement('div');
+                div.className = 'ev'; div.style.backgroundColor = colors[e.u] || '#ccc';
+                div.innerText = `${e.u}:${e.m}`;
+                div.onclick = (ex) => { ex.stopPropagation(); if(confirm('삭제?')) db.ref(`events/${date}/${id}`).remove(); };
+                target.appendChild(div);
+            });
+        });
+    }
+    function add() {
+        const u=document.getElementById('u').value, d=document.getElementById('d').value, m=document.getElementById('m').value;
+        if(!d || !m) return alert("입력해줘!");
+        db.ref(`events/${d}`).push({ u, m }).then(() => { document.getElementById('m').value=""; });
+    }
+    function move(v) { m += v; if(m<0){m=11;y--;} else if(m>11){m=0;y++;} draw(); }
+    document.getElementById('d').valueAsDate = new Date();
+</script>
+</body>
+</html>
